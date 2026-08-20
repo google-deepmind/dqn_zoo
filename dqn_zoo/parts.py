@@ -175,6 +175,12 @@ class EpisodeTracker:
     ):
       raise RuntimeError('reset() must be called before first call to step().')
 
+    if timestep_t is None:
+      # run_loop() with yield_before_reset=True yields a marker tuple
+      # (environment, None, agent, None) before the agent and environment are
+      # reset. It carries no timestep and should not affect episode statistics.
+      return
+
     if timestep_t.first():
       if self._current_episode_rewards:
         raise ValueError('Current episode reward list should be empty.')
@@ -261,7 +267,12 @@ class StepRateTracker:
       agent: Optional[Agent],
       a_t: Optional[Action],
   ) -> None:
-    del (environment, timestep_t, agent, a_t)
+    del (environment, agent, a_t)
+    if timestep_t is None:
+      # run_loop() with yield_before_reset=True yields a marker tuple
+      # (environment, None, agent, None) before the agent and environment are
+      # reset. It is not an environment step and should not be counted.
+      return
     self._num_steps_since_reset += 1
 
   def reset(self) -> None:

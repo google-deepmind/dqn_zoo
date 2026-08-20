@@ -18,6 +18,7 @@
 # pylint: disable=g-bad-import-order
 
 import collections
+import itertools
 import math
 from unittest import mock
 
@@ -164,6 +165,33 @@ class RunLoopTest(absltest.TestCase):
         'Maximum number of steps reached',
     ]
     self.assertEqual(expected_tape, tape)
+
+  def test_generate_statistics_with_yield_before_reset(self):
+    """Trackers skip the None marker yielded before resets.
+
+    With `yield_before_reset=True`, `run_loop` additionally yields
+    `(environment, None, agent, None)` before each episode's resets. The
+    statistics trackers must ignore these markers rather than crash or count
+    them as environment steps.
+    """
+    agent = test_utils.DummyAgent([])
+    environment = test_utils.DummyEnvironment([], episode_length=3)
+    loop = parts.run_loop(
+        agent, environment, max_steps_per_episode=100, yield_before_reset=True
+    )
+    # Consume a bounded number of items from the infinite loop: two complete
+    # episodes and the first step of a third.
+    loop_outputs = itertools.islice(loop, 12)
+    stats = parts.generate_statistics(
+        parts.make_default_trackers(agent), loop_outputs
+    )
+
+    self.assertEqual(stats['num_episodes'], 2)
+    self.assertEqual(stats['episode_return'], 6.0)
+    # 3 reset markers are interleaved with the 9 real steps and must not be
+    # counted.
+    self.assertEqual(stats['num_steps'], 9)
+    self.assertEqual(stats['num_steps_since_reset'], 9)
 
 
 class CsvWriterTest(absltest.TestCase):
